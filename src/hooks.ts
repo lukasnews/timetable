@@ -1,3 +1,4 @@
+import { isWindowsApp, windowsNotify } from './native';
 import { withFeb29 } from './lib/birthdays';
 import { remindersOf } from './lib/reminderList';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -72,7 +73,8 @@ export function isNight(now: Date, from: string, to: string): boolean {
 export function useReminders(events: CalEvent[], persons: Person[], device: DeviceSettings) {
   const last = useRef<string>(fromNative(new Date(), false));
   useEffect(() => {
-    if (!device.reminders || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const win = isWindowsApp();
+    if (!device.reminders || (!win && (typeof Notification === 'undefined' || Notification.permission !== 'granted'))) return;
     const check = async () => {
       const now = fromNative(new Date(), false);
       const since = last.current;
@@ -94,6 +96,7 @@ export function useReminders(events: CalEvent[], persons: Person[], device: Devi
         if (sel.length && (ev.personIds.length || ev.driverIds?.length) && ![...ev.personIds, ...(ev.driverIds ?? [])].some((id) => sel.includes(id))) continue;
         const names = ev.personIds.map((id) => persons.find((p) => p.id === id)?.name).filter(Boolean).join(', ');
         const body = [o.event.allDay ? 'Ganztägig' : `${o.start.slice(11)} Uhr`, names, ev.location].filter(Boolean).join(' · ');
+        if (win) { await windowsNotify(ev.title, body); continue; }
         const reg = await navigator.serviceWorker?.getRegistration();
         if (reg) reg.showNotification(ev.title, { body, icon: './icon-192.png', tag: ev.id + o.occStart });
         else new Notification(ev.title, { body, icon: './icon-192.png' });
