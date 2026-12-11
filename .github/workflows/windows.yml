@@ -1,6 +1,6 @@
 name: Windows-App bauen
 
-# Baut die Windows-App (Installationsdatei Familienkalender-Setup-<Version>.exe) und stellt sie als Release bereit:
+# Baut die Windows-App (Installationsdatei Familienkalender-Setup-<Version>.exe und Store-Paket FamilyPlaner-<Version>.msix) als Release:
 # GitHub → Releases → „windows-…“. Die App lädt die veröffentlichte Web-App – Kalender-Änderungen brauchen KEINE neue Installation.
 # Neu gebaut wird nur, wenn sich der Windows-Teil ändert (src-tauri/) oder per „Run workflow“.
 # Ohne Signaturzertifikat: Windows zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“ →
@@ -46,13 +46,26 @@ jobs:
           mkdir -p ../out
           cp target/release/bundle/nsis/*-setup.exe "../out/Familienkalender-Setup-$VERSION.exe"
           ls -la ../out
+      - name: Microsoft-Store-Paket (MSIX) bauen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*' -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          $makeappx = Join-Path $sdk.FullName 'x64\makeappx.exe'
+          New-Item -ItemType Directory -Force msix-layout\Assets | Out-Null
+          Copy-Item src-tauri\target\release\familienkalender.exe msix-layout\FamilyPlaner.exe
+          foreach ($f in 'Square44x44Logo.png','Square150x150Logo.png','StoreLogo.png') { Copy-Item "src-tauri\icons\$f" msix-layout\Assets\ }
+          (Get-Content src-tauri\msix\AppxManifest.xml -Raw) -replace 'Version="VERSION"', "Version=`"$env:VERSION.0`"" | Set-Content msix-layout\AppxManifest.xml -Encoding utf8
+          & $makeappx pack /d msix-layout /p "out\FamilyPlaner-$env:VERSION.msix" /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx fehlgeschlagen" }
+          Get-ChildItem out
       - name: Release veröffentlichen
         shell: bash
         run: |
           set -euo pipefail
           gh release create "windows-$VERSION" out/* --target "$GITHUB_SHA" --latest=false \
             --title "Windows-App $VERSION" \
-            --notes "Familienkalender für Windows. Installieren: Datei herunterladen und öffnen. Windows warnt beim ersten Mal („Der Computer wurde durch Windows geschützt“) → „Weitere Informationen“ → „Trotzdem ausführen“. Danach aktualisiert sich der Kalender selbst."
+            --notes "Familienkalender für Windows. Installieren: die .exe herunterladen und öffnen (die .msix ist für den Microsoft Store – Partner Center → Pakete hochladen). Windows warnt beim ersten Mal („Der Computer wurde durch Windows geschützt“) → „Weitere Informationen“ → „Trotzdem ausführen“. Danach aktualisiert sich der Kalender selbst."
           # nur die letzten 3 Windows-Versionen behalten
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("windows-1."))] | sort_by(.created_at) | reverse | .[3:] | .[].tag_name' |
             while read -r t; do gh release delete "$t" --yes --cleanup-tag || true; done
