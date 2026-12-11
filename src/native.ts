@@ -28,6 +28,9 @@ export async function windowsNotify(title: string, body: string): Promise<boolea
   try { await inv('plugin:notification|notify', { options: { title, body } }); return true; } catch { return false; }
 }
 
+/** Aus dem Microsoft Store installiert? (Autostart dann nur über die Windows-Einstellungen) */
+export const isStoreApp = () => !!(window as unknown as { __FK_STORE__?: boolean }).__FK_STORE__;
+
 /** Start mit Windows: null = nicht in der Windows-App */
 export async function windowsAutostart(set?: boolean): Promise<boolean | null> {
   const inv = tauriInvoke();

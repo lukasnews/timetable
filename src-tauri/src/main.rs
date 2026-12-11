@@ -14,8 +14,22 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Aus dem Microsoft Store installiert (MSIX)? Dort liegt die App unter …\WindowsApps\…
+fn store_install() -> bool {
+    std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_lowercase().contains("\\windowsapps\\"))
+        .unwrap_or(false)
+}
+
 fn main() {
+    let store = store_install();
     tauri::Builder::default()
+        // Der Web-App mitteilen, dass sie als Store-App läuft (Autostart dann über die Windows-Einstellungen)
+        .on_page_load(move |webview, payload| {
+            if store && payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = webview.eval("window.__FK_STORE__ = true;");
+            }
+        })
         // Zweiter Start (z. B. Doppelklick aufs Symbol): vorhandenes Fenster zeigen statt eine zweite App zu öffnen
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_notification::init())

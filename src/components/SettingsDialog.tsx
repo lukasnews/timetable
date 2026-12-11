@@ -16,7 +16,7 @@ import { FirebaseStore } from '../data/firebaseStore';
 import { DataTab } from './DataTab';
 import { checkForUpdate } from '../update';
 import { DEFAULT_PLACE, searchPlaces, type Place } from '../lib/weather';
-import { canNativeShare, exactAlarmStatus, isNative, nativeNotifyPermission, nativeReminderStatus, nativeShareText, nativeTestNotification, openExactAlarmSetting, pinWidget, widgetCount, isWindowsApp, windowsAutostart, windowsNotify } from '../native';
+import { canNativeShare, exactAlarmStatus, isNative, nativeNotifyPermission, nativeReminderStatus, nativeShareText, nativeTestNotification, openExactAlarmSetting, pinWidget, widgetCount, isWindowsApp, isStoreApp, windowsAutostart, windowsNotify } from '../native';
 import { QuickLinksEditor } from './QuickLinks';
 import { FERIEN_REGIONS, regionName, type FerienRegion } from '../lib/holidays';
 
@@ -304,7 +304,10 @@ function NotifyTab() {
   return (
     <div className="settings-section">
       <h3>Dieses Gerät</h3>
-      {windowsApp && autostart !== null && (
+      {windowsApp && isStoreApp() && (
+        <p className="hint">💡 Mit Windows starten: Windows-Einstellungen → Apps → Autostart → „FamilyPlaner“ einschalten. Schließen (✕) blendet die App nur aus – „Beenden“ über das Symbol neben der Uhr.</p>
+      )}
+      {windowsApp && !isStoreApp() && autostart !== null && (
         <Toggle checked={autostart} onChange={async (v) => setAutostart(await windowsAutostart(v))} label="Mit Windows starten"
           hint="Startet unsichtbar neben der Uhr, damit Erinnerungen auch ohne geöffnetes Fenster kommen. Schließen (✕) blendet die App nur aus – „Beenden“ über das Symbol neben der Uhr." />
       )}
