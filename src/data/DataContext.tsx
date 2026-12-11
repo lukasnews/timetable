@@ -196,7 +196,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // In der Android-App nicht nötig – dort ist die Adresse unsichtbar, Links nutzen trotzdem die eigene Adresse.
   useEffect(() => {
     const d = family.appDomain;
-    const native = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+    // Apps (Android, Windows) bleiben bei ihrer Adresse – Benachrichtigungen sind nur dort freigeschaltet
+    const native = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+      || !!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     const cfg = loadCloudConfig();
     if (!d || native || store.mode !== 'cloud' || !cfg || location.hostname === d || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
     let cancelled = false;

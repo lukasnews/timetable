@@ -1,0 +1,58 @@
+name: Windows-App bauen
+
+# Baut die Windows-App (Installationsdatei Familienkalender-Setup-<Version>.exe) und stellt sie als Release bereit:
+# GitHub → Releases → „windows-…“. Die App lädt die veröffentlichte Web-App – Kalender-Änderungen brauchen KEINE neue Installation.
+# Neu gebaut wird nur, wenn sich der Windows-Teil ändert (src-tauri/) oder per „Run workflow“.
+# Ohne Signaturzertifikat: Windows zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“ →
+# „Weitere Informationen“ → „Trotzdem ausführen“.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src-tauri/**', '.github/workflows/windows.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Symbole erzeugen
+        shell: bash
+        run: npx -y @tauri-apps/cli@2 icon public/icon-512.png -o src-tauri/icons
+      - name: App bauen
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd src-tauri
+          npx -y @tauri-apps/cli@2 build --config "{\"version\":\"$VERSION\"}"
+          mkdir -p ../out
+          cp target/release/bundle/nsis/*-setup.exe "../out/Familienkalender-Setup-$VERSION.exe"
+          ls -la ../out
+      - name: Release veröffentlichen
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "windows-$VERSION" out/* --target "$GITHUB_SHA" --latest=false \
+            --title "Windows-App $VERSION" \
+            --notes "Familienkalender für Windows. Installieren: Datei herunterladen und öffnen. Windows warnt beim ersten Mal („Der Computer wurde durch Windows geschützt“) → „Weitere Informationen“ → „Trotzdem ausführen“. Danach aktualisiert sich der Kalender selbst."
+          # nur die letzten 3 Windows-Versionen behalten
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("windows-1."))] | sort_by(.created_at) | reverse | .[3:] | .[].tag_name' |
+            while read -r t; do gh release delete "$t" --yes --cleanup-tag || true; done

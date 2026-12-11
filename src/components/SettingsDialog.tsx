@@ -16,7 +16,7 @@ import { FirebaseStore } from '../data/firebaseStore';
 import { DataTab } from './DataTab';
 import { checkForUpdate } from '../update';
 import { DEFAULT_PLACE, searchPlaces, type Place } from '../lib/weather';
-import { canNativeShare, exactAlarmStatus, isNative, nativeNotifyPermission, nativeReminderStatus, nativeShareText, nativeTestNotification, openExactAlarmSetting, pinWidget, widgetCount } from '../native';
+import { canNativeShare, exactAlarmStatus, isNative, nativeNotifyPermission, nativeReminderStatus, nativeShareText, nativeTestNotification, openExactAlarmSetting, pinWidget, widgetCount, isWindowsApp, windowsAutostart, windowsNotify } from '../native';
 import { QuickLinksEditor } from './QuickLinks';
 import { FERIEN_REGIONS, regionName, type FerienRegion } from '../lib/holidays';
 
@@ -238,9 +238,13 @@ function DeviceTab({ onClose }: { onClose?: () => void }) {
 function NotifyTab() {
   const { device, setDevice, persons, family, saveFamily, service, serviceUrl } = useData();
   const native = isNative();
+  const windowsApp = isWindowsApp();
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  useEffect(() => { if (windowsApp) windowsAutostart().then(setAutostart); }, [windowsApp]);
   const [perm, setPerm] = useState<string>(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
   useEffect(() => { if (native) nativeNotifyPermission(false).then(setPerm); }, [native]);
   const enableReminders = async (v: boolean) => {
+    if (v && windowsApp) { setDevice({ reminders: true }); return; }
     if (v && native) {
       const r = await nativeNotifyPermission(true);
       setPerm(r);
@@ -300,10 +304,15 @@ function NotifyTab() {
   return (
     <div className="settings-section">
       <h3>Dieses Gerät</h3>
-      <Toggle checked={device.reminders} onChange={enableReminders} label={native ? 'Erinnerungen auf diesem Gerät' : 'Benachrichtigungen in der App'}
+      {windowsApp && autostart !== null && (
+        <Toggle checked={autostart} onChange={async (v) => setAutostart(await windowsAutostart(v))} label="Mit Windows starten"
+          hint="Startet unsichtbar neben der Uhr, damit Erinnerungen auch ohne geöffnetes Fenster kommen. Schließen (✕) blendet die App nur aus – „Beenden“ über das Symbol neben der Uhr." />
+      )}
+      <Toggle checked={device.reminders} onChange={enableReminders} label={native || windowsApp ? 'Erinnerungen auf diesem Gerät' : 'Benachrichtigungen in der App'}
         hint={perm === 'denied'
           ? (native ? 'Benachrichtigungen sind blockiert – in den Android-Einstellungen bei „Familienkalender“ erlauben.' : 'Im Browser blockiert – bitte in den Browser-Einstellungen erlauben.')
           : native ? 'Kommen pünktlich, auch wenn die App geschlossen ist (für die nächsten 2 Wochen geplant; neue Termine anderer werden beim nächsten Öffnen übernommen).'
+          : windowsApp ? 'Als Windows-Benachrichtigung, solange die App läuft – auch ausgeblendet neben der Uhr.'
           : 'Nur solange die App geöffnet ist. Am Wand-Tablet meist aus. Für Erinnerungen bei geschlossener App: Android-App installieren.'} />
       {device.reminders && (
         <div className="field">
@@ -320,6 +329,13 @@ function NotifyTab() {
             })}
           </div>
           <small className="hint">{device.reminderPersons.length ? 'Plus Termine für die ganze Familie.' : 'Keine Auswahl = alle Termine.'}</small>
+        </div>
+      )}
+      {windowsApp && device.reminders && (
+        <div className="row">
+          <button className="btn small" onClick={async () => setTestMsg(await windowsNotify('Test vom Familienkalender', 'Wenn du das liest, kommen Erinnerungen am PC an. 🎉')
+            ? '✓ Gesendet – unten rechts sollte die Benachrichtigung erscheinen.' : 'Windows hat die Benachrichtigung abgelehnt – Einstellungen → System → Benachrichtigungen → Familienkalender erlauben.')}>
+            Test-Benachrichtigung</button>
         </div>
       )}
       {native && (device.reminders || device.dailyDigest || device.weeklyDigest) && exact === 'denied' && (
@@ -352,7 +368,7 @@ function NotifyTab() {
           <small className="hint">Erinnerungen, deren Zeitpunkt beim Speichern schon vorbei war, werden nicht eingeplant. Termine anderer kommen beim nächsten Öffnen der App dazu.</small>
         </details>
       )}
-      {testMsg && <small className="hint">{testMsg} Kommt nichts: Android-Einstellungen → Apps → Familienkalender → Akku → „Nicht eingeschränkt“.</small>}
+      {testMsg && <small className="hint">{testMsg}{native && ' Kommt nichts: Android-Einstellungen → Apps → Familienkalender → Akku → „Nicht eingeschränkt“.'}</small>}
       {native && (
         <>
           <Toggle checked={!!device.dailyDigest} onChange={async (v) => { if (v && (await nativeNotifyPermission(true)) !== 'granted') return; setDevice({ dailyDigest: v ? '06:30' : undefined }); }}

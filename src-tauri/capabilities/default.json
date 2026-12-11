@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Die Web-App darf nur Benachrichtigungen zeigen und den Start mit Windows schalten – sonst nichts.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://familienkalender-baf.pages.dev/*", "https://timetable.chaoten.online/*"]
+  },
+  "permissions": [
+    "core:default",
+    "notification:default",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled"
+  ]
+}

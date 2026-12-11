@@ -13,6 +13,31 @@ import { displayTitle } from './lib/categories';
 
 export const isNative = () => Capacitor.isNativePlatform();
 
+/* ---------------- Windows-App (Tauri) ---------------- */
+
+type TauriInvoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+const tauriInvoke = (): TauriInvoke | null =>
+  (window as unknown as { __TAURI_INTERNALS__?: { invoke?: TauriInvoke } }).__TAURI_INTERNALS__?.invoke ?? null;
+/** Läuft in der Windows-App? */
+export const isWindowsApp = () => !!tauriInvoke();
+
+/** Benachrichtigung über Windows (in der Windows-App) */
+export async function windowsNotify(title: string, body: string): Promise<boolean> {
+  const inv = tauriInvoke();
+  if (!inv) return false;
+  try { await inv('plugin:notification|notify', { options: { title, body } }); return true; } catch { return false; }
+}
+
+/** Start mit Windows: null = nicht in der Windows-App */
+export async function windowsAutostart(set?: boolean): Promise<boolean | null> {
+  const inv = tauriInvoke();
+  if (!inv) return null;
+  try {
+    if (set !== undefined) await inv(set ? 'plugin:autostart|enable' : 'plugin:autostart|disable');
+    return !!(await inv('plugin:autostart|is_enabled'));
+  } catch { return null; }
+}
+
 /* ---------------- Teilen / Speichern in der Android-App ---------------- */
 // Die Android-WebView kann weder navigator.share noch Downloads – dafür die Capacitor-Plugins (ab App 1.0.10).
 
