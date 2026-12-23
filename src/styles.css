@@ -342,7 +342,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .dh.today .dh-wd { color: var(--accent); }
 .dh.today .dh-d { background: var(--accent); color: var(--accent-text); }
 .fc .fc-dayGridMonth-view .fc-day-today .fc-daygrid-day-number { background: var(--accent); color: var(--accent-text); border-radius: 999px; min-width: 28px; text-align: center; margin: 2px; }
-.fc .fc-timegrid-slot { height: 2.2em; }
+.fc .fc-timegrid-slot { height: calc(2.2em * var(--row-zoom, 1)); }
 .fc .fc-timegrid-slot-label-cushion { color: var(--muted); font-size: 0.8rem; }
 .fc .fc-daygrid-week-number, .fc .fc-timegrid-axis-cushion { color: var(--muted); background: transparent; font-size: 0.75rem; }
 .fc .fc-scrollgrid { border-radius: 10px; overflow: hidden; }
@@ -967,9 +967,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .strips-slim .school-strip .avatar { width: 11px !important; height: 11px !important; box-shadow: none; }
 
 /* Stundenhöhe (Einstellungen → Gerät) */
-.rows-compact .fc .fc-timegrid-slot { height: 1.15em; }
+.rows-compact .fc .fc-timegrid-slot { height: calc(1.15em * var(--row-zoom, 1)); }
 .rows-compact .fc .fc-timegrid-slot-label-cushion { font-size: 0.72rem; }
-.rows-large .fc .fc-timegrid-slot { height: 3em; }
+.rows-large .fc .fc-timegrid-slot { height: calc(3em * var(--row-zoom, 1)); }
 
 /* Mehrtägige Termine als Balken oben (Tag/Woche) */
 .ev-inner.ev-span { align-items: center; gap: 6px; padding: 2px 8px; }
@@ -1061,3 +1061,6 @@ details.tips ul { margin: 6px 0 0; padding-left: 18px; }
 .reminder-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
 .reminder-custom input:not(#x) { width: 5.5em; flex: none; }
 .reminder-custom select:not(#x) { width: auto; flex: none; }
+
+/* Zwei-Finger-Zoom der Stundenhöhe: im Kalender nicht die ganze Seite zoomen, Wischen/Scrollen bleibt */
+.cal-inner { touch-action: pan-x pan-y; }

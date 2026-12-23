@@ -211,3 +211,80 @@ export function usePullToRefresh(enabled: boolean, onRefresh: () => void) {
     };
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+
+export const ROW_ZOOM_MIN = 0.5;
+export const ROW_ZOOM_MAX = 4;
+const clampZoom = (z: number) => Math.min(ROW_ZOOM_MAX, Math.max(ROW_ZOOM_MIN, z));
+
+/**
+ * Stundenhöhe stufenlos zoomen: mit zwei Fingern auseinanderziehen/zusammenschieben (Handy, Tablet)
+ * bzw. Strg + Mausrad / Touchpad-Zoom (PC). Während der Geste wird nur die CSS-Variable gesetzt (flüssig),
+ * am Ende einmal gespeichert. Die Stelle zwischen den Fingern bleibt dabei an ihrem Platz.
+ */
+export function useRowZoom(ref: RefObject<HTMLElement | null>, enabled: boolean, zoom: number, onLive: () => void, onCommit: (z: number) => void) {
+  const cbs = useRef({ onLive, onCommit, zoom });
+  cbs.current = { onLive, onCommit, zoom };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    let current = cbs.current.zoom;
+    let pinch: { d0: number; z0: number } | null = null;
+    let frame = 0;
+    let saveTimer: number | undefined;
+    const scroller = () => [...el.querySelectorAll<HTMLElement>('.fc-timegrid-body')].map((b) => b.closest<HTMLElement>('.fc-scroller')).find(Boolean) ?? null;
+    const apply = (z: number, anchorY: number) => {
+      const next = clampZoom(z);
+      if (Math.abs(next - current) < 0.001) return;
+      const sc = scroller();
+      const top = sc ? sc.getBoundingClientRect().top : 0;
+      const contentY = sc ? sc.scrollTop + (anchorY - top) : 0;
+      const ratio = next / current;
+      current = next;
+      el.style.setProperty('--row-zoom', String(next));
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        cbs.current.onLive();
+        if (sc) sc.scrollTop = contentY * ratio - (anchorY - top);
+      });
+    };
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const midY = (t: TouchList) => (t[0].clientY + t[1].clientY) / 2;
+    const start = (e: TouchEvent) => {
+      if (e.touches.length === 2) { current = cbs.current.zoom; pinch = { d0: dist(e.touches) || 1, z0: current }; }
+    };
+    const move = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault(); // nicht die ganze Seite zoomen
+      apply(pinch.z0 * (dist(e.touches) / pinch.d0), midY(e.touches));
+    };
+    const end = (e: TouchEvent) => {
+      if (!pinch || e.touches.length >= 2) return;
+      pinch = null;
+      if (Math.abs(current - cbs.current.zoom) > 0.001) cbs.current.onCommit(Math.round(current * 100) / 100);
+    };
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return; // Touchpad-Zoom meldet sich als Strg + Mausrad
+      e.preventDefault();
+      apply(current * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.003), e.clientY);
+      clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => cbs.current.onCommit(Math.round(current * 100) / 100), 400);
+    };
+    const gesture = (e: Event) => e.preventDefault(); // Safari: eigenes Seiten-Zoomen unterbinden
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('gesturestart', gesture);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(saveTimer);
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('gesturestart', gesture);
+    };
+  }, [ref, enabled]);
+}

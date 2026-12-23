@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, useState } from 'react';
+import { forwardRef, useMemo, useRef, useState } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
@@ -16,6 +16,7 @@ import { focusRange, highlightKeys, scrollTimeFor, toSpanBars, visibleSpan } fro
 import { addDays, fromNative } from '../lib/dates';
 import { tint } from '../lib/avatars';
 import { Avatar } from './ui';
+import { useRowZoom } from '../hooks';
 import { useWeather, weatherIcon, weatherText, type DayWeather } from '../lib/weather';
 
 export type ViewName = 'dayGridMonth' | 'timeGridWeek' | 'timeGridThree' | 'timeGridDay' | 'listUpcoming' | 'multiMonthYear' | 'timeGridFocus';
@@ -57,7 +58,7 @@ function stripe(persons: Person[]): string {
 }
 
 export const CalendarView = forwardRef<FullCalendar, Props>(function CalendarView(props, ref) {
-  const { events, persons, timetables, family, device } = useData();
+  const { events, persons, timetables, family, device, setDevice } = useData();
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
   const weather = useWeather(family.weather, device.showWeather);
@@ -252,8 +253,16 @@ export const CalendarView = forwardRef<FullCalendar, Props>(function CalendarVie
     multiMonthYear: { type: 'multiMonth', duration: { years: 1 }, multiMonthMaxColumns: 4, multiMonthMinWidth: 230, showNonCurrentDates: false, fixedWeekCount: false, dayMaxEvents: 2, moreLinkText: (n: number) => `+${n}` },
   }), [isPhone]);
 
+  // Stundenhöhe mit zwei Fingern (bzw. Strg + Mausrad) stufenlos ändern – in Tag, Woche und Fokus
+  const innerRef = useRef<HTMLDivElement>(null);
+  const zoom = device.rowZoom ?? 1;
+  useRowZoom(innerRef, isTimeGrid && !props.printing, zoom,
+    () => (ref as React.RefObject<FullCalendar> | null)?.current?.getApi().updateSize(),
+    (z) => setDevice({ rowZoom: Math.abs(z - 1) < 0.03 ? undefined : z }));
+
   return (
-    <div className={'cal-inner' + (device.schoolTimes ? '' : ' strips-slim') + (device.rowHeight && device.rowHeight !== 'normal' ? ' rows-' + device.rowHeight : '')} style={{ ['--strips' as string]: stripCount }}>
+    <div ref={innerRef} className={'cal-inner' + (device.schoolTimes ? '' : ' strips-slim') + (device.rowHeight && device.rowHeight !== 'normal' ? ' rows-' + device.rowHeight : '')}
+      style={{ ['--strips' as string]: stripCount, ['--row-zoom' as string]: props.printing ? 1 : zoom }}>
     <FullCalendar
       ref={ref}
       plugins={[dayGridPlugin, timeGridPlugin, listPlugin, multiMonthPlugin, interactionPlugin]}
