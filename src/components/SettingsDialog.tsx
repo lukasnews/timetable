@@ -157,10 +157,10 @@ function DeviceTab({ onClose }: { onClose?: () => void }) {
         <span className="label">Stundenhöhe (Tag, Woche, Fokus)</span>
         <div className="seg">
           {([['compact', 'Kompakt'], ['normal', 'Normal'], ['large', 'Groß']] as const).map(([k, l]) => (
-            <button key={k} className={(device.rowHeight ?? 'normal') === k ? 'on' : ''} onClick={() => setDevice({ rowHeight: k })}>{l}</button>
+            <button key={k} className={(device.rowHeight ?? 'normal') === k ? 'on' : ''} onClick={() => setDevice({ rowHeight: k, rowZoom: undefined })}>{l}</button>
           ))}
         </div>
-        <small className="hint">Kompakt zeigt etwa doppelt so viele Stunden. Passt der Bereich „Tag beginnt/endet“ ganz auf den Bildschirm, wird er ohne Scrollen eingepasst – z. B. 06–21 Uhr am Wand-Tablet.</small>
+        <small className="hint">Feiner geht es direkt im Kalender: mit zwei Fingern auseinanderziehen bzw. zusammenschieben (am PC: Strg + Mausrad).{device.rowZoom ? ` Gerade ${Math.round(device.rowZoom * 100)} % – Antippen einer Stufe setzt zurück.` : ''} Kompakt zeigt etwa doppelt so viele Stunden. Passt der Bereich „Tag beginnt/endet“ ganz auf den Bildschirm, wird er ohne Scrollen eingepasst – z. B. 06–21 Uhr am Wand-Tablet.</small>
       </div>
 
       <h3>Anzeigen</h3>
