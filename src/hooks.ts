@@ -1,5 +1,6 @@
 import { isWindowsApp, windowsNotify } from './native';
-import { withFeb29 } from './lib/birthdays';
+import { profileDays, withFeb29 } from './lib/birthdays';
+import { occTitle } from './lib/categories';
 import { remindersOf } from './lib/reminderList';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CalEvent, DeviceSettings, Person } from './types';
@@ -81,10 +82,7 @@ export function useReminders(events: CalEvent[], persons: Person[], device: Devi
       last.current = now;
       if (since >= now) return;
       const today = todayLocal();
-      const bdays: CalEvent[] = persons.filter((p) => p.birthday && p.birthdayReminder != null).map((p) => ({
-        id: 'bday-' + p.id, title: '🎂 ' + p.name, start: p.birthday!, end: addDays(p.birthday!, 1), allDay: true, personIds: [],
-        reminderMinutes: p.birthdayReminder, recurrence: { freq: 'yearly', interval: 1, end: { type: 'never' } },
-      }));
+      const bdays = profileDays(persons, { withReminderOnly: true });
       const withRem = [...events.filter((e) => remindersOf(e).length), ...withFeb29(bdays, today)];
       const lead = Math.ceil(Math.max(0, ...withRem.flatMap((e) => remindersOf(e))) / 1440) + 1;
       const occs = expand(withRem, addDays(today, -1), addDays(today, lead + 1));
@@ -96,10 +94,11 @@ export function useReminders(events: CalEvent[], persons: Person[], device: Devi
         if (sel.length && (ev.personIds.length || ev.driverIds?.length) && ![...ev.personIds, ...(ev.driverIds ?? [])].some((id) => sel.includes(id))) continue;
         const names = ev.personIds.map((id) => persons.find((p) => p.id === id)?.name).filter(Boolean).join(', ');
         const body = [o.event.allDay ? 'Ganztägig' : `${o.start.slice(11)} Uhr`, names, ev.location].filter(Boolean).join(' · ');
-        if (win) { await windowsNotify(ev.title, body); continue; }
+        const title = occTitle(ev, o.start.slice(0, 10));
+        if (win) { await windowsNotify(title, body); continue; }
         const reg = await navigator.serviceWorker?.getRegistration();
-        if (reg) reg.showNotification(ev.title, { body, icon: './icon-192.png', tag: ev.id + o.occStart });
-        else new Notification(ev.title, { body, icon: './icon-192.png' });
+        if (reg) reg.showNotification(title, { body, icon: './icon-192.png', tag: ev.id + o.occStart });
+        else new Notification(title, { body, icon: './icon-192.png' });
       }
     };
     const t = setInterval(check, 20000);

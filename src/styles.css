@@ -1064,3 +1064,9 @@ details.tips ul { margin: 6px 0 0; padding-left: 18px; }
 
 /* Zwei-Finger-Zoom der Stundenhöhe: im Kalender nicht die ganze Seite zoomen, Wischen/Scrollen bleibt */
 .cal-inner { touch-action: pan-x pan-y; }
+
+/* Gedenktage: ruhig, grau, ohne Farbe der Person */
+.fc .fc-event.ev-memorial { background: #eceef2 !important; border-color: #c9cdd6 !important; }
+.fc .fc-event.ev-memorial .ev-title, .fc .fc-event.ev-memorial .fc-event-title { color: #4b5160 !important; font-weight: 500; }
+:root.dark .fc .fc-event.ev-memorial { background: #2a2d36 !important; border-color: #3a3e4a !important; }
+:root.dark .fc .fc-event.ev-memorial .ev-title, :root.dark .fc .fc-event.ev-memorial .fc-event-title { color: #c5c9d3 !important; }

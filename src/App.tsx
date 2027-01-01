@@ -21,6 +21,7 @@ import { findConflicts } from './lib/conflicts';
 import { addDays, addMinutes, diffMinutes, fromNative, isoWeek, uid, weekdayMo0 } from './lib/dates';
 import { staleImports } from './lib/icsSync';
 import { isSchoolFree } from './lib/holidays';
+import { showsAdultEvents, visibleEvents } from './lib/adult';
 import { isKidDayOff } from './lib/calendarEvents';
 import { nextCountdowns } from './lib/countdown';
 import type { CalEvent } from './types';
@@ -43,6 +44,11 @@ const VIEW_LABELS: [Mode, string, string][] = [
 export default function App() {
   const data = useData();
   const { persons, events, family, device } = data;
+  // Verstorbene nicht mehr zur Auswahl (Personen-Leiste, „Für wen?“) – ihre Gedenktage bleiben sichtbar
+  const living = useMemo(() => persons.filter((p) => !p.diedOn), [persons]);
+  // Termine „nur für Erwachsene“ je nach Gerät ausblenden (zum Bearbeiten/Suchen der Serie bleibt „events“ vollständig)
+  const showAdult = showsAdultEvents(device, persons);
+  const seen = useMemo(() => visibleEvents(events, showAdult), [events, showAdult]);
   const isPhone = useMedia('(max-width: 640px)');
   const calRef = useRef<FullCalendar>(null);
 
@@ -64,7 +70,7 @@ export default function App() {
   // Abonnierte/importierte Kalender (z. B. Müll) ein-/ausblenden – pro Gerät, in den Einstellungen (optional Knöpfe in der Leiste)
   const sources = device.sourceChips ? family.icsSources ?? [] : [];
   const hiddenSources = useMemo(() => new Set(device.hiddenSources ?? []), [device.hiddenSources]);
-  const shownEvents = useMemo(() => hiddenSources.size ? events.filter((e) => !e.importSource || !hiddenSources.has(e.importSource)) : events, [events, hiddenSources]);
+  const shownEvents = useMemo(() => hiddenSources.size ? seen.filter((e) => !e.importSource || !hiddenSources.has(e.importSource)) : seen, [seen, hiddenSources]);
   const toggleSource = (name: string) => data.setDevice({ hiddenSources: hiddenSources.has(name) ? [...hiddenSources].filter((x) => x !== name) : [...hiddenSources, name] });
 
   // Personenleiste: passt sie nicht, zuerst Namen ausblenden, dann seitlich scrollen
@@ -230,9 +236,9 @@ export default function App() {
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.removeAttribute('media'); m.setAttribute('content', dark ? '#0e0f15' : '#f4f5fa'); });
   }, [night, dark]);
   const hasKids = persons.some((p) => p.hasTimetable);
-  const countdowns = useMemo(() => nextCountdowns(events, fromNative(now, true), family.showSchoolHolidays && hasKids, isPhone ? 1 : 2, family.ferienRegion),
+  const countdowns = useMemo(() => nextCountdowns(seen, fromNative(now, true), family.showSchoolHolidays && hasKids, isPhone ? 1 : 2, family.ferienRegion),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [events, now.toDateString(), family.showSchoolHolidays, family.ferienRegion, hasKids, isPhone]);
+    [seen, now.toDateString(), family.showSchoolHolidays, family.ferienRegion, hasKids, isPhone]);
 
   // Countdown in der Leiste: „bis …“ nur, wenn der Platz reicht; sonst nur „39 Tage“ (Antippen zeigt den Text)
   const cdRef = useRef<HTMLSpanElement>(null);
@@ -285,7 +291,7 @@ export default function App() {
   const absentToday = useMemo(() => {
     const t = fromNative(now, true);
     const out = new Map<string, string>();
-    for (const e of events) if (e.absent && e.start <= t && t < e.end) for (const id of e.personIds) out.set(id, e.title);
+    for (const e of seen) if (e.absent && e.start <= t && t < e.end) for (const id of e.personIds) out.set(id, e.title);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, now.toDateString()]);
@@ -293,7 +299,7 @@ export default function App() {
   const day = now.toDateString();
   useEffect(() => { if (device.kiosk) api()?.today(); }, [day, device.kiosk]);
 
-  useReminders(events, persons, device);
+  useReminders(seen, persons, device);
   // Android-App im Kiosk-Modus: Status- und Navigationsleiste ausblenden (Wischen vom Rand holt sie kurz zurück)
   useEffect(() => {
     if (!isNative()) return;
@@ -333,8 +339,8 @@ export default function App() {
   useEffect(() => {
     if (!isNative()) return;
     const t = setTimeout(() => {
-      syncNativeReminders(events, persons, device).catch((e) => console.error('Erinnerungen planen', e));
-      syncWidget(events, persons).catch((e) => console.error('Widget', e));
+      syncNativeReminders(seen, persons, device).catch((e) => console.error('Erinnerungen planen', e));
+      syncWidget(seen, persons).catch((e) => console.error('Widget', e));
     }, 2000);
     return () => clearTimeout(t);
   }, [events, persons, device.reminders, device.reminderPersons, device.dailyDigest, device.weeklyDigest, nativeTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -458,7 +464,7 @@ export default function App() {
       <header className="topbar">
         <button className="fab" onClick={() => newEvent()} aria-label="Neuer Termin"><Icon name="plus" size={28} /></button>
         <div className={'chips' + (chipsCompact ? ' compact' : '') + (chipsOverflow ? ' overflow' : '')} ref={chipsRef} role="toolbar" aria-label="Personen filtern">
-          {persons.map((p) => (
+          {living.map((p) => (
             <button key={p.id} className={'chip' + (selected.has(p.id) ? ' on' : '')} style={{ ['--pc' as string]: p.color }}
               onClick={() => toggle(p.id)} onDoubleClick={() => solo(p.id)} onContextMenu={(e) => { e.preventDefault(); solo(p.id); }}
               aria-pressed={selected.has(p.id)} title={`${p.name} – Doppelklick: nur ${p.name}`}>
@@ -624,7 +630,7 @@ export default function App() {
               </div>
             )}
             {showDrivers && range && (
-              <DriverList events={events} persons={persons} selected={selected} from={fromNative(range.start, true)} to={fromNative(range.end, true)}
+              <DriverList events={seen} persons={persons} selected={selected} from={fromNative(range.start, true)} to={fromNative(range.end, true)}
                 onOpen={(id, occ) => open(id, occ)} />
             )}
             <div className="cal-inner">
@@ -635,7 +641,7 @@ export default function App() {
       </main>
 
       {draft && (
-        <EventDialog draft={draft} persons={persons} events={events} templates={data.templates} onSaveTemplates={data.saveTemplates} onClose={() => setDraft(null)} onSave={save} onDelete={draft.isNew ? undefined : remove} />
+        <EventDialog draft={draft} persons={living} events={events} templates={data.templates} onSaveTemplates={data.saveTemplates} onClose={() => setDraft(null)} onSave={save} onDelete={draft.isNew ? undefined : remove} />
       )}
       {detail && detailEvent && (
         <EventDetails event={detailEvent} persons={persons} start={detail.occStart}
@@ -646,7 +652,7 @@ export default function App() {
           onClose={() => setDetail(null)} onEdit={editFromDetail} />
       )}
       {searching && (
-        <SearchDialog events={events} persons={persons} onClose={() => setSearching(false)}
+        <SearchDialog events={seen} persons={persons} onClose={() => setSearching(false)}
           onPick={(date, eventId, occStart) => {
             setSearching(false); setMode('timeGridDay');
             setTimeout(() => api()?.changeView('timeGridDay', date));

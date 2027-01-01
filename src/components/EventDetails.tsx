@@ -2,7 +2,7 @@ import { reminderLabel, remindersOf } from '../lib/reminderList';
 import type { CalEvent, Person } from '../types';
 import { Avatar, Icon, Modal } from './ui';
 import { describe } from '../lib/recurrence';
-import { displayTitle } from '../lib/categories';
+import { occTitle } from '../lib/categories';
 import { addDays } from '../lib/dates';
 import { useState } from 'react';
 import { ShareSheet } from './ShareSheet';
@@ -25,11 +25,11 @@ function when(ev: CalEvent, start: string, end: string): string {
 export function EventDetails(props: { event: CalEvent; start: string; end: string; persons: Person[]; conflicts?: import('../lib/conflicts').Conflict[]; quickLinks?: QuickLink[]; onEdit: () => void; onClose: () => void }) {
   const ev = props.event;
   const ps = ev.personIds.map((id) => props.persons.find((p) => p.id === id)).filter(Boolean) as Person[];
-  const age = ev.kind === 'birthday' && ev.birthYear ? Number(props.start.slice(0, 4)) - ev.birthYear : undefined;
+
   const [sharing, setSharing] = useState(false);
   if (sharing) return <ShareSheet event={ev} start={props.start} end={props.end} persons={props.persons} onClose={() => setSharing(false)} />;
   return (
-    <Modal title={displayTitle(ev) + (age ? ` (${age})` : '')} onClose={props.onClose}
+    <Modal title={occTitle(ev, props.start.slice(0, 10))} onClose={props.onClose}
       footer={<>
         <button className="btn" onClick={() => setSharing(true)}>📤 Teilen</button>
         <span className="spacer" />

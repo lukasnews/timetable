@@ -32,7 +32,7 @@ export function EventDialog(props: {
 }) {
   const [ev, setEv] = useState<CalEvent>(props.draft.event);
   const e0 = props.draft.event;
-  const [moreOpen, setMoreOpen] = useState(!!(e0.location || e0.bring || e0.driverIds?.length || e0.countdown || e0.notes));
+  const [moreOpen, setMoreOpen] = useState(!!(e0.location || e0.bring || e0.driverIds?.length || e0.countdown || e0.notes || e0.adultsOnly));
   const [tplSaved, setTplSaved] = useState(false);
   const [sharing, setSharing] = useState(false);
   // Neue Termine: Kategorie aus dem Titel erraten, bis jemand selbst eine wählt
@@ -155,7 +155,7 @@ export function EventDialog(props: {
     : set({ kind: 'event', birthYear: undefined, recurrence: undefined });
   const moreSummary = [ev.location && `📍 ${ev.location}`, ev.bring && `🎒 ${ev.bring}`,
     ev.driverIds?.length ? `🚗 ${ev.driverIds.map((id) => props.persons.find((p) => p.id === id)?.name).filter(Boolean).join(', ')}` : '',
-    ev.countdown && '⏳', ev.notes && '📝'].filter(Boolean).join(' · ') || 'Ort, Mitbringen, Fahrdienst, Countdown, Notizen';
+    ev.adultsOnly && '🔒 nur Erwachsene', ev.countdown && '⏳', ev.notes && '📝'].filter(Boolean).join(' · ') || 'Ort, Mitbringen, Fahrdienst, Countdown, Notizen';
   const valid = ev.title.trim().length > 0 && ev.end > ev.start;
 
   const save = () => {
@@ -323,6 +323,8 @@ export function EventDialog(props: {
                 </div>
               </div>
             )}
+            <Toggle checked={!!ev.adultsOnly} onChange={(v) => set({ adultsOnly: v || undefined })} label="🔒 Nur für Erwachsene"
+              hint="Erscheint nicht auf Geräten, die solche Termine ausblenden (z. B. Wand-Tablet, Handy der Kinder – ⚙️ → Gerät)." />
             {!isBirthday && (
               <Toggle checked={!!ev.countdown} onChange={(v) => set({ countdown: v || undefined })} label="⏳ Countdown anzeigen"
                 hint="„Noch 12 Tage bis …“ in der Kopfzeile" />

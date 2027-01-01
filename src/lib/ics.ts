@@ -1,4 +1,5 @@
 import { remindersOf } from './reminderList';
+import { profileDays } from './birthdays';
 /**
  * iCalendar (.ics) lesen und schreiben.
  * Import: einfache Serien (täglich/wöchentlich/monatlich/jährlich) bleiben Serien,
@@ -345,11 +346,12 @@ export function toICS(events: CalEvent[], persons: Person[], timezone?: string):
       push(ev, uid);
     }
   }
-  // Geburtstage aus den Profilen
-  for (const p of persons) {
-    if (!p.birthday) continue;
-    push({ id: 'bday-' + p.id, title: p.name, start: p.birthday, end: addDays(p.birthday, 1), allDay: true, personIds: [p.id], kind: 'birthday',
-      birthYear: Number(p.birthday.slice(0, 4)), reminderMinutes: null }, `bday-${p.id}@familienkalender`, ['RRULE:FREQ=YEARLY']);
+  // Geburtstage (bei Verstorbenen als Gedenken) und Todestage aus den Profilen
+  for (const d of profileDays(persons, { own: true })) {
+    const ev = d.memorial
+      ? { ...d, kind: 'event' as const, category: undefined, title: `🕯️ ${d.title} – ${d.memorial === 'death' ? 'Todestag' : 'Geburtstag'}`, reminderMinutes: null }
+      : { ...d, reminderMinutes: null };
+    push(ev, `${d.id}@familienkalender`, ['RRULE:FREQ=YEARLY']);
   }
   lines.push('END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';

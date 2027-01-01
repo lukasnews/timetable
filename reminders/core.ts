@@ -9,12 +9,12 @@ import type { CalEvent, FamilySettings, IcsSource, Person, Timetable } from '../
 import { parseICS } from '../src/lib/ics';
 import { planSync } from '../src/lib/icsSync';
 import { fetchRisIcs, isRisKalender } from '../src/lib/risMuell';
-import { displayTitle } from '../src/lib/categories';
+import { occTitle } from '../src/lib/categories';
 import { isKidDayOff, lessonsForDay } from '../src/lib/calendarEvents';
 import { isSchoolFree } from '../src/lib/holidays';
 import { remindersOf } from '../src/lib/reminderList';
 import { occursOn, timeOnDay } from '../src/lib/dayLine';
-import { withFeb29 } from '../src/lib/birthdays';
+import { profileDays, withFeb29 } from '../src/lib/birthdays';
 
 export interface Config {
   apiKey: string;
@@ -256,11 +256,16 @@ const MAX_CATCHUP_MIN = 120;
 
 /** Geburtstage aus den Profilen als (virtuelle) jährliche Termine für die ganze Familie */
 export function profileBirthdays(persons: Person[]): CalEvent[] {
-  return persons.filter((p) => p.birthday).map((p) => ({
-    id: 'bday-' + p.id, title: p.name, start: p.birthday!, end: addDays(p.birthday!, 1), allDay: true, personIds: [],
-    kind: 'birthday' as const, birthYear: Number(p.birthday!.slice(0, 4)), reminderMinutes: p.birthdayReminder ?? null,
-    recurrence: { freq: 'yearly' as const, interval: 1, end: { type: 'never' as const } },
-  }));
+  // auch Gedenktage verstorbener Personen (Geburtstag still, Todestag)
+  return profileDays(persons);
+}
+
+/** Termine „nur für Erwachsene“: nicht an die Topics der Kinder (Personen mit Stundenplan) */
+const kidTopics = (persons: Person[]) => new Set(persons.filter((p) => p.hasTimetable && !p.diedOn).map((p) => p.ntfyTopic).filter(Boolean) as string[]);
+export function adultTopics(ev: Pick<CalEvent, 'adultsOnly'>, topics: string[], persons: Person[]): string[] {
+  if (!ev.adultsOnly) return topics;
+  const kids = kidTopics(persons);
+  return topics.filter((t) => !kids.has(t));
 }
 
 const topicsOf = (persons: Person[], ids: string[] | undefined, family?: Partial<FamilySettings>, except?: string): string[] => {
@@ -302,7 +307,7 @@ export function digest(opts: { events: CalEvent[]; persons: Person[]; family?: P
     const dayPart = days > 1 ? dateText(o.day, '') + ' ' : '';
     const t = ev.allDay ? '' : timeOnDay(o, o.day) + ' ';
     const drv = persons.filter((p) => ev.driverIds?.includes(p.id)).map((p) => p.name).join(', ');
-    return `${dayPart}${t}${displayTitle(ev)}${names ? ` (${names})` : ''}${drv ? ` 🚗 ${drv}` : ''}${ev.bring ? ` 🎒 ${ev.bring}` : ''}`;
+    return `${dayPart}${t}${occTitle(ev, o.day)}${names ? ` (${names})` : ''}${drv ? ` 🚗 ${drv}` : ''}${ev.bring ? ` 🎒 ${ev.bring}` : ''}`;
   };
   // Fahrdienst-Block (Wochenübersicht): je Fahrer eine Zeile
   const driverLine = (p: Person) => {
@@ -321,10 +326,11 @@ export function digest(opts: { events: CalEvent[]; persons: Person[]; family?: P
   };
   const targets = new Map<string, string | null>(); // topic → personId (null = alle)
   if (family?.ntfyFamilyTopic) targets.set(family.ntfyFamilyTopic, null);
-  for (const p of persons) if (p.ntfyTopic && !targets.has(p.ntfyTopic)) targets.set(p.ntfyTopic, p.id);
+  for (const p of persons) if (p.ntfyTopic && !p.diedOn && !targets.has(p.ntfyTopic)) targets.set(p.ntfyTopic, p.id);
   const out: Notification[] = [];
   for (const [topic, pid] of targets) {
-    const mine = occs.filter((o) => pid === null || (!o.event.personIds.length && !o.event.driverIds?.length) || o.event.personIds.includes(pid) || !!o.event.driverIds?.includes(pid));
+    const mine = occs.filter((o) => pid === null || (!o.event.personIds.length && !o.event.driverIds?.length) || o.event.personIds.includes(pid) || !!o.event.driverIds?.includes(pid))
+      .filter((o) => !o.event.adultsOnly || !persons.find((x) => x.id === pid)?.hasTimetable);
     // Mitbringen: an das Familien-Topic alle Kinder, sonst nur das eigene (Eltern ohne Stundenplan bekommen alle)
     const me = pid ? persons.find((p) => p.id === pid) : undefined;
     const bring = [...schoolBring.entries()].filter(([kid]) => pid === null || kid === pid || !me?.hasTimetable).flatMap(([, l]) => l);
@@ -355,7 +361,7 @@ export function changeNotifications(opts: { changed: CalEvent[]; persons: Person
   for (const ev of list) {
     const isNew = !!ev.createdAt && ev.createdAt > opts.since;
     const who = opts.persons.find((p) => p.id === ev.changedBy)?.name;
-    for (const topic of topicsOf(opts.persons, ev.personIds, opts.family, ev.changedBy)) {
+    for (const topic of adultTopics(ev, topicsOf(opts.persons, ev.personIds, opts.family, ev.changedBy), opts.persons)) {
       out.push({ topic, title: `${isNew ? 'Neu' : 'Geändert'}: ${ev.title}`, message: describe(ev) + (who ? `\n${isNew ? 'eingetragen' : 'geändert'} von ${who}` : ''),
         priority: 2, tags: [isNew ? 'heavy_plus_sign' : 'pencil2'], ...(opts.appUrl ? { click: opts.appUrl } : {}) });
     }
@@ -394,13 +400,12 @@ export function dueNotifications(opts: {
     if (!ps.length && !drivers.length) topics = topicsOf(persons, [], opts.family);
     const occDay = o.start.slice(0, 10);
     const dayText = occDay === day ? 'Heute' : occDay === addDays(day, 1) ? 'Morgen' : occDay.split('-').reverse().join('.');
-    const isBirthday = ev.kind === 'birthday';
-    const age = isBirthday && ev.birthYear ? Number(occDay.slice(0, 4)) - ev.birthYear : undefined;
-    const title = isBirthday ? `🎂 ${ev.title}${age ? ` wird ${age}` : ''}` : displayTitle(ev);
+    const isBirthday = ev.kind === 'birthday' && !ev.memorial;
+    const title = occTitle(ev, occDay);
     const when = ev.allDay ? 'ganztägig' : `${o.start.slice(11)}–${o.end.slice(11)} Uhr`;
     const message = [`${dayText}, ${when}`, ps.map((p) => p.name).join(', '), drivers.length ? `🚗 Fahrdienst: ${drivers.map((p) => p.name).join(', ')}` : '', ev.bring ? `🎒 Mitbringen: ${ev.bring}` : '', ev.location ? `📍 ${ev.location}` : '']
       .filter(Boolean).join('\n');
-    for (const topic of new Set(topics)) {
+    for (const topic of new Set(adultTopics(ev, topics, persons))) {
       out.push({
         key,
         n: {
