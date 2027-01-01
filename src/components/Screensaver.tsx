@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CalEvent, Person } from '../types';
 import { expand } from '../lib/recurrence';
 import { addDays, fromNative } from '../lib/dates';
-import { displayTitle } from '../lib/categories';
+import { displayTitle, isMemorial, occTitle } from '../lib/categories';
+import { profileDays, withFeb29 } from '../lib/birthdays';
 import { weatherIcon, type DayWeather } from '../lib/weather';
 import type { Countdown } from '../lib/countdown';
 import { Avatar } from './ui';
@@ -13,11 +14,8 @@ interface Item { key: string; day: string; time: string; title: string; persons:
 export function saverItems(events: CalEvent[], persons: Person[], now: string, max = 6): Item[] {
   const today = now.slice(0, 10);
   const tomorrow = addDays(today, 1);
-  const bdays: CalEvent[] = persons.filter((p) => p.birthday).map((p) => ({
-    id: 'bday-' + p.id, title: p.name, start: p.birthday!, end: addDays(p.birthday!, 1), allDay: true, personIds: [p.id], kind: 'birthday',
-    birthYear: Number(p.birthday!.slice(0, 4)), recurrence: { freq: 'yearly', interval: 1, end: { type: 'never' } },
-  }));
-  return expand([...events, ...bdays], today, addDays(today, 2))
+  const bdays = profileDays(persons, { own: true });
+  return expand([...events, ...withFeb29(bdays, today)], today, addDays(today, 2))
     .filter((o) => (o.event.allDay ? `${o.end}T00:00` : o.end) > now)
     .map((o) => ({ o, day: o.start.slice(0, 10) < today ? today : o.start.slice(0, 10) }))
     .sort((a, b) => a.day.localeCompare(b.day) || Number(b.o.event.allDay) - Number(a.o.event.allDay) || a.o.start.localeCompare(b.o.start))
@@ -26,15 +24,14 @@ export function saverItems(events: CalEvent[], persons: Person[], now: string, m
       const ev = o.event;
       const ps = persons.filter((p) => ev.personIds.includes(p.id));
       const drivers = persons.filter((p) => ev.driverIds?.includes(p.id)).map((p) => p.name).join(', ');
-      const age = ev.kind === 'birthday' && ev.birthYear ? Number(day.slice(0, 4)) - ev.birthYear : 0;
       return {
         key: ev.id + o.occStart,
         day: day === tomorrow ? 'morgen' : 'heute',
         time: ev.allDay ? 'ganzt.' : o.start.slice(11, 16),
-        title: ev.kind === 'birthday' ? `🎂 ${ev.title}${age > 0 ? ` wird ${age}` : ''}` : displayTitle(ev),
-        persons: ps,
+        title: occTitle(ev, day),
+        persons: ev.memorial ? [] : ps,
         extra: [ev.bring && `🎒 ${ev.bring}`, drivers && `🚗 ${drivers}`, ev.location && `📍 ${ev.location}`].filter(Boolean).join(' · '),
-        color: ps[0]?.color ?? 'var(--family)',
+        color: isMemorial(ev) ? '#9ca3af' : ps[0]?.color ?? 'var(--family)',
       };
     });
 }
@@ -63,7 +60,7 @@ export function Screensaver({ variant, events, persons, weather, place, countdow
   const shift = useMemo(() => { const m = now.getMinutes(); return `translate(${(m % 5) * 3 - 6}px, ${(m % 3) * 3 - 3}px)`; }, [now]);
 
   // Morgen abgeholt/fällig (z. B. Müll aus dem importierten Kalender)
-  const tomorrowChips = useMemo(() => expand(events.filter((e) => e.importSource && e.allDay), addDays(today, 1), addDays(today, 2))
+  const tomorrowChips = useMemo(() => expand(events.filter((e) => e.importSource && e.allDay && !isMemorial(e)), addDays(today, 1), addDays(today, 2))
     .slice(0, 2).map((o) => `Morgen: ${displayTitle(o.event)}`), [events, today]);
 
   if (variant === 'night') {

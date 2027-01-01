@@ -71,7 +71,15 @@ export function PersonEditor(props: { person: Person; isNew: boolean; onSave: (p
         <div className="grid2">
           <label className="field"><span className="label">🎂 Geburtstag (optional)</span>
             <input type="date" value={p.birthday ?? ''} onChange={(e) => set({ birthday: e.target.value || undefined })} /></label>
+          {(p.diedOn || !props.isNew) && (
+            <label className="field"><span className="label">🕯️ Verstorben am (optional)</span>
+              <input type="date" value={p.diedOn ?? ''} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ diedOn: e.target.value || undefined })} /></label>
+          )}
         </div>
+        {p.diedOn && (
+          <p className="hint">Der Todestag erscheint jedes Jahr still im Kalender („3. Todestag“), der Geburtstag als Gedenken statt mit Torte.
+            {p.name || 'Die Person'} taucht nicht mehr bei „Für wen?“ und in der Personen-Leiste auf – alte Termine bleiben erhalten.</p>
+        )}
         <Advanced title="🔔 Push per ntfy" status={p.ntfyTopic ? `Topic: ${p.ntfyTopic}` : undefined}
           hint="Für Fortgeschrittene – nur nötig, wenn die Familie ntfy nutzt (Einstellungen → Erinnerungen)">
           <label className="field"><span className="label">ntfy-Topic</span>
@@ -85,8 +93,8 @@ export function PersonEditor(props: { person: Person; isNew: boolean; onSave: (p
             )}
           </label>
         </Advanced>
-        {p.birthday && (
-          <label className="field"><span className="label">🔔 An den Geburtstag erinnern</span>
+        {(p.birthday || p.diedOn) && (
+          <label className="field"><span className="label">🔔 {p.diedOn ? 'An Geburtstag und Todestag erinnern' : 'An den Geburtstag erinnern'}</span>
             <select value={p.birthdayReminder ?? ''} onChange={(e) => set({ birthdayReminder: e.target.value === '' ? null : Number(e.target.value) })}>
               <option value="">Nicht erinnern</option>
               <option value="0">Am Tag, 08:00</option>

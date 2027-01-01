@@ -17,6 +17,7 @@ import { addDays, fromNative } from '../lib/dates';
 import { tint } from '../lib/avatars';
 import { Avatar } from './ui';
 import { useRowZoom } from '../hooks';
+import { showsAdultEvents } from '../lib/adult';
 import { useWeather, weatherIcon, weatherText, type DayWeather } from '../lib/weather';
 
 export type ViewName = 'dayGridMonth' | 'timeGridWeek' | 'timeGridThree' | 'timeGridDay' | 'listUpcoming' | 'multiMonthYear' | 'timeGridFocus';
@@ -65,16 +66,17 @@ export const CalendarView = forwardRef<FullCalendar, Props>(function CalendarVie
   const wx = (d: Date): DayWeather | undefined => weather[fromNative(d, true)];
 
   const isYear = props.view === 'multiMonthYear';
+  const showAdult = showsAdultEvents(device, persons);
   const allEvents = useMemo(() => {
     if (!range) return [];
     return buildEvents({
-      events: props.hiddenSources?.size ? events.filter((e) => !e.importSource || !props.hiddenSources!.has(e.importSource)) : events,
+      events: (props.hiddenSources?.size ? events.filter((e) => !e.importSource || !props.hiddenSources!.has(e.importSource)) : events).filter((e) => showAdult || !e.adultsOnly),
       persons, timetables, selected: props.selected, from: range.from, to: range.to,
       showHolidays: family.showHolidays, showSchoolHolidays: family.showSchoolHolidays, ferienRegion: family.ferienRegion,
       showSchool: device.showSchool && props.view !== 'multiMonthYear' && (props.view !== 'dayGridMonth' || device.schoolInMonth),
       schoolAsStrip: props.view !== 'dayGridMonth',
     });
-  }, [events, persons, timetables, props.selected, props.hiddenSources, range, family.showHolidays, family.showSchoolHolidays, family.ferienRegion, props.view, device.schoolInMonth, device.showSchool]);
+  }, [events, persons, timetables, props.selected, props.hiddenSources, range, family.showHolidays, family.showSchoolHolidays, family.ferienRegion, props.view, device.schoolInMonth, device.showSchool, showAdult]);
   // Jahresansicht: nur Ganztägiges (Ferien, Feiertage, Geburtstage, Urlaube …) als Balken – Termine mit Uhrzeit als Punkte am Tag
   // Ferien: im Jahr nur als grüne Einfärbung (die Balken würden sich jede Woche wiederholen)
   const isTimeGrid = props.view.startsWith('timeGrid');
@@ -145,8 +147,8 @@ export const CalendarView = forwardRef<FullCalendar, Props>(function CalendarVie
     const ps = (x.personIds ?? []).map((id) => byId.get(id)).filter(Boolean) as Person[];
     if (x.kind === 'holiday') return <div className="ev-inner" title={arg.event.title}><span className="ev-title">🇦🇹 {arg.event.title}</span></div>;
     if (x.kind === 'ferien') return <div className="ev-inner" title={arg.event.title}><span className="ev-title">🏖️ {arg.event.title}</span></div>;
-    const title =
-      x.kind === 'birthday' || x.kind === 'personBirthday'
+    const title = x.memorial ? arg.event.title
+      : x.kind === 'birthday' || x.kind === 'personBirthday'
         ? `${x.kind === 'personBirthday' ? '🎂 ' : ''}${arg.event.title}${x.age !== undefined && x.age > 0 ? ` (${x.age})` : ''}`
         : x.kind === 'school' ? `🏫 ${arg.timeText}` : arg.event.title;
     if (x.spanText) {

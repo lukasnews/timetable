@@ -1,4 +1,4 @@
-import { withFeb29 } from './lib/birthdays';
+import { profileDays, withFeb29 } from './lib/birthdays';
 import { remindersOf } from './lib/reminderList';
 import { occursOn, timeOnDay } from './lib/dayLine';
 /**
@@ -9,7 +9,7 @@ import { Capacitor } from '@capacitor/core';
 import type { CalEvent, DeviceSettings, Person } from './types';
 import { expand } from './lib/recurrence';
 import { addDays, addMinutes, fromNative } from './lib/dates';
-import { displayTitle } from './lib/categories';
+import { isMemorial, occTitle } from './lib/categories';
 
 export const isNative = () => Capacitor.isNativePlatform();
 
@@ -90,10 +90,7 @@ export async function nativeNotifyPermission(ask: boolean): Promise<'granted' | 
 /** Fällige Erinnerungen der nächsten Tage berechnen (rein, testbar) */
 export function plannedReminders(events: CalEvent[], persons: Person[], device: Pick<DeviceSettings, 'reminderPersons'>, now: string) {
   const today = now.slice(0, 10);
-  const bdays: CalEvent[] = persons.filter((p) => p.birthday && p.birthdayReminder != null).map((p) => ({
-    id: 'bday-' + p.id, title: p.name, start: p.birthday!, end: addDays(p.birthday!, 1), allDay: true, personIds: [], kind: 'birthday',
-    birthYear: Number(p.birthday!.slice(0, 4)), reminderMinutes: p.birthdayReminder, recurrence: { freq: 'yearly', interval: 1, end: { type: 'never' } },
-  }));
+  const bdays = profileDays(persons, { withReminderOnly: true });
   const sel = device.reminderPersons;
   const out: { id: number; at: string; title: string; body: string }[] = [];
   // Bereich so weit, dass auch lange Vorlaufzeiten (z. B. „4 Wochen vorher“) ins Planungsfenster fallen
@@ -109,11 +106,10 @@ export function plannedReminders(events: CalEvent[], persons: Person[], device: 
     const dayText = day === at.slice(0, 10) ? 'Heute' : day === addDays(at.slice(0, 10), 1) ? 'Morgen' : day.split('-').reverse().join('.');
     const names = persons.filter((p) => ev.personIds.includes(p.id)).map((p) => p.name).join(', ');
     const drivers = persons.filter((p) => ev.driverIds?.includes(p.id)).map((p) => p.name).join(', ');
-    const age = ev.kind === 'birthday' && ev.birthYear ? Number(day.slice(0, 4)) - ev.birthYear : 0;
     out.push({
       id: hashId(`${ev.id}|${o.occStart}|${mins}`),
       at,
-      title: ev.kind === 'birthday' ? `🎂 ${ev.title}${age > 0 ? ` wird ${age}` : ''}` : displayTitle(ev),
+      title: occTitle(ev, day),
       body: [`${dayText}, ${ev.allDay ? 'ganztägig' : `${o.start.slice(11)} Uhr`}`, names, drivers && `🚗 ${drivers}`, ev.bring && `🎒 ${ev.bring}`, ev.location && `📍 ${ev.location}`]
         .filter(Boolean).join(' · '),
     });
@@ -132,10 +128,7 @@ export function plannedDigests(events: CalEvent[], persons: Person[], device: Pi
   if (!daily && !device.weeklyDigest) return out;
   const today = now.slice(0, 10);
   const sel = device.reminderPersons;
-  const bdays: CalEvent[] = persons.filter((p) => p.birthday).map((p) => ({
-    id: 'bday-' + p.id, title: '🎂 ' + p.name, start: p.birthday!, end: addDays(p.birthday!, 1), allDay: true, personIds: [], kind: 'birthday',
-    recurrence: { freq: 'yearly', interval: 1, end: { type: 'never' } },
-  }));
+  const bdays = profileDays(persons);
   const occ = expand([...events, ...withFeb29(bdays, today)], today, addDays(today, DAYS_AHEAD + 8))
     .filter((o) => { const ev = o.event; return !sel.length || !(ev.personIds.length || ev.driverIds?.length) || [...ev.personIds, ...(ev.driverIds ?? [])].some((id) => sel.includes(id)); })
     .sort((a, b) => Number(b.event.allDay) - Number(a.event.allDay) || a.start.localeCompare(b.start));
@@ -143,7 +136,7 @@ export function plannedDigests(events: CalEvent[], persons: Person[], device: Pi
   const line = (o: (typeof occ)[number], day: string, withDay: boolean) => {
     const ev = o.event;
     const who = names(ev);
-    return `${withDay ? wdOf(day) + ' ' : ''}${timeOnDay(o, day)} ${ev.kind === 'birthday' ? ev.title : displayTitle(ev)}${who ? ` (${who})` : ''}`;
+    return `${withDay ? wdOf(day) + ' ' : ''}${timeOnDay(o, day)} ${occTitle(ev, day)}${who ? ` (${who})` : ''}`;
   };
   // Mehrtägige Termine (auch mit Uhrzeit) an jedem ihrer Tage
   const onDay = (d: string) => occ.filter((o) => occursOn(o, d));
@@ -302,10 +295,7 @@ let widgetPlugin: FamilyWidgetPlugin | null = null;
 /** Nächste Termine für das Widget (rein, testbar) */
 export function widgetItems(events: CalEvent[], persons: Person[], now: string, days = 21, max = 40) {
   const today = now.slice(0, 10);
-  const bdays: CalEvent[] = persons.filter((p) => p.birthday).map((p) => ({
-    id: 'bday-' + p.id, title: p.name, start: p.birthday!, end: addDays(p.birthday!, 1), allDay: true, personIds: [p.id], kind: 'birthday',
-    birthYear: Number(p.birthday!.slice(0, 4)), recurrence: { freq: 'yearly', interval: 1, end: { type: 'never' } },
-  }));
+  const bdays = profileDays(persons, { own: true });
   return expand([...events, ...withFeb29(bdays, today)], today, addDays(today, days))
     .filter((o) => (o.event.allDay ? `${o.end}T00:00` : o.end) > now)
     .sort((a, b) => {
@@ -318,14 +308,14 @@ export function widgetItems(events: CalEvent[], persons: Person[], now: string, 
     .map((o) => {
       const ev = o.event;
       const ps = persons.filter((p) => ev.personIds.includes(p.id));
-      const age = ev.kind === 'birthday' && ev.birthYear ? Number(o.start.slice(0, 4)) - ev.birthYear : 0;
+      const day = o.start.slice(0, 10) < today ? today : o.start.slice(0, 10);
       return {
         date: o.start.slice(0, 10) < today ? today : o.start.slice(0, 10),
         time: ev.allDay ? '' : o.start.slice(11, 16),
         end: ev.allDay ? `${o.end}T00:00` : o.end,
-        title: ev.kind === 'birthday' ? `🎂 ${ev.title}${age > 0 ? ` wird ${age}` : ''}` : displayTitle(ev),
-        who: ev.kind === 'birthday' ? '' : ps.map((p) => p.name).join(', '),
-        color: ps[0]?.color ?? '#94a3b8',
+        title: occTitle(ev, day),
+        who: ev.kind === 'birthday' || ev.memorial ? '' : ps.map((p) => p.name).join(', '),
+        color: isMemorial(ev) ? '#9ca3af' : ps[0]?.color ?? '#94a3b8',
       };
     });
 }

@@ -11,9 +11,37 @@ export const CATEGORIES: { key: string; icon: string; label: string }[] = [
   { key: 'freizeit', icon: '🎈', label: 'Freizeit' },
   { key: 'reise', icon: '✈️', label: 'Reise/Urlaub' },
   { key: 'haushalt', icon: '🏠', label: 'Haushalt' },
+  { key: 'gedenken', icon: '🕯️', label: 'Gedenken' },
 ];
 
 export const categoryIcon = (key?: string): string => CATEGORIES.find((c) => c.key === key)?.icon ?? '';
+
+/** Gedenktag? (eigene Art oder aus dem Profil einer verstorbenen Person) */
+export const isMemorial = (ev: Pick<CalEvent, 'category' | 'memorial'>) => !!ev.memorial || ev.category === 'gedenken';
+
+/**
+ * Titel eines Vorkommens am Tag „day“: Alter bei Geburtstagen, „3. Todestag“ bzw. „(3 Jahre)“ bei Gedenktagen.
+ */
+export function occTitle(ev: Pick<CalEvent, 'title' | 'category' | 'absent' | 'kind' | 'birthYear' | 'memorial' | 'start' | 'recurrence'>, day: string): string {
+  const year = Number(day.slice(0, 4));
+  if (ev.memorial === 'birthday') {
+    const age = ev.birthYear ? year - ev.birthYear : 0;
+    return `🕯️ ${ev.title} – Geburtstag${age > 0 ? ` (wäre ${age})` : ''}`;
+  }
+  if (ev.memorial === 'death') {
+    const n = ev.birthYear ? year - ev.birthYear : 0;
+    return `🕯️ ${ev.title} – ${n > 0 ? `${n}. ` : ''}Todestag`;
+  }
+  if (ev.kind === 'birthday') {
+    const age = ev.birthYear ? year - ev.birthYear : 0;
+    return `🎂 ${ev.title}${age > 0 ? ` wird ${age}` : ''}`;
+  }
+  if (ev.category === 'gedenken' && ev.recurrence?.freq === 'yearly') {
+    const n = year - Number(ev.start.slice(0, 4));
+    return `🕯️ ${ev.title}${n > 0 ? ` (${n} ${n === 1 ? 'Jahr' : 'Jahre'})` : ''}`;
+  }
+  return displayTitle(ev);
+}
 
 /** Titel mit Symbol (Kategorie, Abwesenheit, Geburtstag) */
 export function displayTitle(ev: Pick<CalEvent, 'title' | 'category' | 'absent' | 'kind'>): string {
@@ -36,6 +64,7 @@ const KEYWORDS: Record<string, string[]> = {
   arbeit: ['arbeit', 'meeting', 'besprechung', 'dienst', 'büro', 'schicht', 'homeoffice', 'konferenz', 'dienstreise', 'workshop', 'schulung', 'kunde', 'kundentermin', 'mitarbeitergespräch', 'nachtdienst', 'bereitschaft'],
   freizeit: ['kino', 'zoo', 'schwimmbad', 'freibad', 'hallenbad', 'spielplatz', 'museum', 'theater', 'ausflug', 'wandern', 'therme', 'picknick', 'freunde', 'spieleabend', 'spielenachmittag', 'zirkus', 'tierpark', 'bowling', 'minigolf', 'playdate', 'besuch', 'oma', 'opa', 'essen gehen', 'restaurant', 'brunch', 'pfadfinder', 'jungschar', 'bibliothek', 'bücherei', 'gottesdienst', 'kirche'],
   reise: ['urlaub', 'reise', 'flug', 'flughafen', 'hotel', 'ferienlager', 'camp', 'zug', 'abreise', 'anreise', 'kurzurlaub', 'städtetrip', 'camping', 'kreuzfahrt'],
+  gedenken: ['todestag', 'gedenk', 'in erinnerung', 'verstorben', 'beerdigung', 'begräbnis', 'trauerfeier', 'friedhof', 'seelenmesse', 'jahresmesse', 'sterbetag'],
   haushalt: ['müll', 'restmüll', 'altpapier', 'gelber sack', 'gelbe tonne', 'biomüll', 'bio-tonne', 'einkaufen', 'einkauf', 'putzen', 'wäsche', 'handwerker', 'reparatur', 'rauchfangkehrer', 'pickerl', 'werkstatt', 'reifenwechsel', 'ablesen', 'zählerstand', 'installateur', 'elektriker', 'paket', 'sperrmüll', 'altstoff', 'friseur', 'frisör', 'tierarzt', 'hundeschule', 'gassi', 'garten', 'rasen'],
 };
 // tierarzt (Haushalt/Haustier) soll „arzt“ schlagen – längerer Treffer gewinnt ohnehin

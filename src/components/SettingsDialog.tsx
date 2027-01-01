@@ -18,6 +18,7 @@ import { checkForUpdate } from '../update';
 import { DEFAULT_PLACE, searchPlaces, type Place } from '../lib/weather';
 import { canNativeShare, exactAlarmStatus, isNative, nativeNotifyPermission, nativeReminderStatus, nativeShareText, nativeTestNotification, openExactAlarmSetting, pinWidget, widgetCount, isWindowsApp, isStoreApp, windowsAutostart, windowsNotify } from '../native';
 import { QuickLinksEditor } from './QuickLinks';
+import { showsAdultEvents } from '../lib/adult';
 import { FERIEN_REGIONS, regionName, type FerienRegion } from '../lib/holidays';
 
 const HOURS = Array.from({ length: 25 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
@@ -86,7 +87,8 @@ function PersonsTab() {
               <span className="pr-name">{p.name}</span>
               <span className="pr-tags">
                 {p.hasTimetable && <span className="tag">Stundenplan</span>}
-                {p.birthday && <span className="tag">🎂 {p.birthday.split('-').reverse().join('.')}</span>}
+                {p.birthday && !p.diedOn && <span className="tag">🎂 {p.birthday.split('-').reverse().join('.')}</span>}
+                {p.diedOn && <span className="tag">🕯️ {p.diedOn.split('-').reverse().join('.')}</span>}
               </span>
             </button>
             <span className="pr-move">
@@ -111,7 +113,8 @@ function PersonsTab() {
 }
 
 function DeviceTab({ onClose }: { onClose?: () => void }) {
-  const { device, setDevice } = useData();
+  const { device, setDevice, persons } = useData();
+  const adultAuto = showsAdultEvents({ ...device, adultEvents: undefined }, persons);
   const inst = useInstall();
   return (
     <div className="settings-section">
@@ -164,6 +167,15 @@ function DeviceTab({ onClose }: { onClose?: () => void }) {
       </div>
 
       <h3>Anzeigen</h3>
+      <div className="field">
+        <span className="label">🔒 Termine „nur für Erwachsene“</span>
+        <div className="seg">
+          {([[undefined, `Automatisch (${adultAuto ? 'zeigen' : 'ausblenden'})`], [true, 'Zeigen'], [false, 'Ausblenden']] as const).map(([k, l]) => (
+            <button key={String(k)} className={device.adultEvents === k ? 'on' : ''} onClick={() => setDevice({ adultEvents: k })}>{l}</button>
+          ))}
+        </div>
+        <small className="hint">Automatisch: ausgeblendet am Wand-Tablet (Kiosk) und wenn unter „Ich bin“ ein Kind gewählt ist. Einen Termin markierst du im Termin unter „Weitere Angaben“.</small>
+      </div>
       <Toggle checked={device.showSchool} onChange={(v) => setDevice({ showSchool: v })} label="🏫 Schulzeiten" hint="Auch über den 🏫-Schalter in der Leiste" />
       {device.showSchool && (
         <Toggle checked={!!device.schoolTimes} onChange={(v) => setDevice({ schoolTimes: v || undefined })} label="… mit Uhrzeit im Streifen"
@@ -321,7 +333,7 @@ function NotifyTab() {
         <div className="field">
           <span className="label">Nur für</span>
           <div className="person-pick">
-            {persons.map((p) => {
+            {persons.filter((p) => !p.diedOn).map((p) => {
               const on = device.reminderPersons.includes(p.id);
               return (
                 <button key={p.id} type="button" className={'pick' + (on ? ' on' : '')} style={{ ['--pc' as string]: p.color }}
@@ -401,7 +413,7 @@ function NotifyTab() {
       <label className="field"><span className="label">Ich bin</span>
         <select value={device.me ?? ''} onChange={(e) => setDevice({ me: e.target.value || undefined })}>
           <option value="">Niemand bestimmtes (z. B. Wand-Tablet)</option>
-          {persons.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {persons.filter((p) => !p.diedOn).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <small className="hint">Wer dieses Gerät nutzt – für „eingetragen von …“ und damit man über eigene Änderungen nicht benachrichtigt wird.</small>
       </label>

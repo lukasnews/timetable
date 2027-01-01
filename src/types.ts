@@ -25,6 +25,8 @@ export interface Person {
   birthdayReminder?: number | null;
   /** ntfy-Topic für Erinnerungen dieser Person */
   ntfyTopic?: string;
+  /** Verstorben am "YYYY-MM-DD": Geburtstag wird zum stillen Gedenken, der Todestag erscheint jährlich, Person nicht mehr in der Auswahl */
+  diedOn?: string;
   order: number;
   updatedAt?: number;
 }
@@ -57,8 +59,12 @@ export interface CalEvent {
   /** Weitere Erinnerungen (Minuten vor Beginn), z. B. [5] zusätzlich zu 30 */
   extraReminders?: number[];
   kind?: 'event' | 'birthday';
-  /** Bei Geburtstagen: Geburtsjahr für die Altersanzeige */
+  /** Bei Geburtstagen: Geburtsjahr für die Altersanzeige (bei Gedenktagen aus dem Profil: Bezugsjahr) */
   birthYear?: number;
+  /** Aus einem Profil erzeugter Gedenktag: Geburtstag oder Todestag einer verstorbenen Person */
+  memorial?: 'birthday' | 'death';
+  /** Nur für Erwachsene: auf Geräten, die solche Termine nicht zeigen sollen (Einstellung pro Gerät), ausgeblendet */
+  adultsOnly?: boolean;
   recurrence?: Recurrence;
   /** Ausgelassene Vorkommen (Start-String des Vorkommens) */
   exdates?: string[];
@@ -187,6 +193,8 @@ export interface FamilySettings {
 }
 
 export interface DeviceSettings {
+  /** Termine „nur für Erwachsene“ auf diesem Gerät zeigen (fehlt = automatisch: nicht am Wand-Tablet und nicht, wenn „Ich bin“ ein Kind ist) */
+  adultEvents?: boolean;
   defaultView: 'auto' | 'month' | 'week' | 'focus' | 'day';
   kiosk: boolean;
   wakeLock: boolean;

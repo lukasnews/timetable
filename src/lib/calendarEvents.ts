@@ -1,7 +1,7 @@
 import type { EventInput } from '@fullcalendar/core';
 import type { CalEvent, Person, Timetable, Lesson } from '../types';
 import { expand } from './recurrence';
-import { displayTitle } from './categories';
+import { displayTitle, isMemorial, occTitle } from './categories';
 import { addDays, isoWeek, weekdayMo0 } from './dates';
 import { holidaysAT, rangesBetween, schoolHolidaysFor, isSchoolFree, type FerienRegion } from './holidays';
 
@@ -21,6 +21,8 @@ export interface OccProps {
   timeText?: string;
   /** Mehrtägiger Termin mit Uhrzeit, in Tag/Woche oben als Balken gezeigt: echte Zeit für die Anzeige */
   spanText?: string;
+  /** Gedenktag: Titel ist fertig, ruhige Darstellung */
+  memorial?: boolean;
 }
 
 /** Ist ein Termin bei gewählten Personen sichtbar? Termine ohne Person = ganze Familie, immer sichtbar */
@@ -70,6 +72,7 @@ export function buildEvents(opts: {
     const ev = occ.event;
     if (!visibleFor([...ev.personIds, ...(ev.driverIds ?? [])], selected, persons)) continue;
     const isBirthday = ev.kind === 'birthday';
+    const memorial = isMemorial(ev);
     const age = isBirthday && ev.birthYear ? Number(occ.start.slice(0, 4)) - ev.birthYear : undefined;
     const props: OccProps = {
       kind: isBirthday ? 'birthday' : 'event',
@@ -82,36 +85,47 @@ export function buildEvents(opts: {
       bring: ev.bring,
       absent: ev.absent,
       age,
+      memorial,
     };
     out.push({
       id: `${ev.id}|${occ.occStart}`,
-      title: displayTitle(ev),
+      title: memorial ? occTitle(ev, occ.start.slice(0, 10)) : displayTitle(ev),
       start: occ.start,
       end: occ.end,
       allDay: ev.allDay,
       extendedProps: props,
-      classNames: isBirthday ? ['ev-birthday'] : ev.absent ? ['ev-absent'] : [],
+      classNames: memorial ? ['ev-memorial'] : isBirthday ? ['ev-birthday'] : ev.absent ? ['ev-absent'] : [],
     });
   }
 
-  // Geburtstage aus den Profilen
+  // Geburtstage (bei Verstorbenen als stilles Gedenken) und Todestage aus den Profilen
+  const yearly = (date: string, y: number) => {
+    const [, m, dd] = date.split('-');
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return `${y}-${m}-${m === '02' && dd === '29' && !leap ? '28' : dd}`;
+  };
   for (const p of persons) {
-    if (!p.birthday || !selected.has(p.id)) continue;
-    const [by, bm, bd] = p.birthday.split('-');
+    if (!selected.has(p.id)) continue;
     for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) {
-      const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-      const d = `${y}-${bm}-${bm === '02' && bd === '29' && !leap ? '28' : bd}`;
-      if (d < from || d >= to) continue;
-      out.push({
-        id: `bday-${p.id}-${y}`,
-        title: p.name,
-        start: d,
-        end: addDays(d, 1),
-        allDay: true,
-        editable: false,
-        classNames: ['ev-birthday'],
-        extendedProps: { kind: 'personBirthday', personIds: [p.id], age: y - Number(by) } satisfies OccProps,
-      });
+      if (p.birthday) {
+        const d = yearly(p.birthday, y);
+        if (d >= from && d < to) {
+          const by = Number(p.birthday.slice(0, 4));
+          out.push(p.diedOn
+            ? { id: `bday-${p.id}-${y}`, title: occTitle({ title: p.name, memorial: 'birthday', birthYear: by, start: p.birthday }, d), start: d, end: addDays(d, 1),
+              allDay: true, editable: false, classNames: ['ev-memorial'], extendedProps: { kind: 'personBirthday', personIds: [p.id], memorial: true } satisfies OccProps }
+            : { id: `bday-${p.id}-${y}`, title: p.name, start: d, end: addDays(d, 1), allDay: true, editable: false,
+              classNames: ['ev-birthday'], extendedProps: { kind: 'personBirthday', personIds: [p.id], age: y - by } satisfies OccProps });
+        }
+      }
+      if (p.diedOn) {
+        const d = yearly(p.diedOn, y);
+        if (d >= from && d < to && d > p.diedOn) {
+          out.push({ id: `death-${p.id}-${y}`, title: occTitle({ title: p.name, memorial: 'death', birthYear: Number(p.diedOn.slice(0, 4)), start: p.diedOn }, d),
+            start: d, end: addDays(d, 1), allDay: true, editable: false, classNames: ['ev-memorial'],
+            extendedProps: { kind: 'personBirthday', personIds: [p.id], memorial: true } satisfies OccProps });
+        }
+      }
     }
   }
 
